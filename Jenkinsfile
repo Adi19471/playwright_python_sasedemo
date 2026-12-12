@@ -1,50 +1,61 @@
+
 pipeline {
     agent any
 
+    environment {
+        PYTHON = 'C:/Users/infyz/AppData/Local/Programs/Python/Python310/python.exe'
+    }
+
     stages {
 
-        stage('Checkout') {
+        stage('Verify Python') {
             steps {
-                checkout scm
+                bat '"%PYTHON%" --version'
+                bat '"%PYTHON%" -m pip --version'
             }
         }
 
-        stage('Install Python Dependencies') {
+        stage('Install Dependencies') {
             steps {
-                bat 'python -m pip install -r requirements.txt'
+                bat '"%PYTHON%" -m pip install -r requirements.txt'
             }
         }
 
-        stage('Install Playwright Browser') {
+        stage('Install Playwright') {
             steps {
-                bat 'python -m playwright install chromium'
+                bat '"%PYTHON%" -m playwright install chromium'
             }
         }
 
-        stage('Run Automation Tests') {
+        stage('Run Pytest') {
             steps {
                 bat 'if not exist reports mkdir reports'
-                bat 'python -m pytest -v -s tests/ --html=reports/report.html --self-contained-html --junitxml=reports/results.xml'
+
+                bat '"%PYTHON%" -m pytest -v -s tests/ --html=reports/report.html --self-contained-html --junitxml=reports/results.xml'
             }
         }
     }
 
     post {
         always {
-            junit allowEmptyResults: true,
-                  testResults: 'reports/results.xml'
+            script {
+                if (fileExists('reports/results.xml')) {
+                    junit testResults: 'reports/results.xml'
+                }
+
+                if (fileExists('reports/report.html')) {
+                    publishHTML(target: [
+                        reportDir: 'reports',
+                        reportFiles: 'report.html',
+                        reportName: 'Playwright HTML Report',
+                        keepAll: true,
+                        alwaysLinkToLastBuild: true
+                    ])
+                }
+            }
 
             archiveArtifacts artifacts: 'reports/**',
                              allowEmptyArchive: true
-
-            publishHTML(target: [
-                reportDir: 'reports',
-                reportFiles: 'report.html',
-                reportName: 'Playwright HTML Report',
-                keepAll: true,
-                alwaysLinkToLastBuild: true,
-                allowMissing: true
-            ])
         }
     }
 }
